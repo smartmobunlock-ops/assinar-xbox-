@@ -10,7 +10,7 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           
-          # COLOQUE O LINK DO SEU JOGO NO NETLIFY AQUI EMBAIXO:
+          # COLOQUE O LINK DO SEU JOGO NO NETLIFY AQUI EMBAIXO (sem barra no final):
           $url = "https://gta5xbox.netlify.app"
 
           New-Item -ItemType Directory -Path "pkg\Assets" -Force | Out-Null
@@ -25,12 +25,13 @@ jobs:
             $g.Dispose(); $bmp.Dispose()
           }
 
-          # Cria o AppxManifest.xml com o schema oficial completo e tag Identity
+          # Monta o AppxManifest.xml com namespaces oficiais e tag Identity
+          $ns1 = "http://microsoft.com"
+          $ns2 = "http://microsoft.com"
+
           $manifest = @"
           <?xml version="1.0" encoding="utf-8"?>
-          <Package xmlns="http://microsoft.com"
-                   xmlns:uap="http://microsoft.com"
-                   IgnorableNamespaces="uap">
+          <Package xmlns="$ns1" xmlns:uap="$ns2" IgnorableNamespaces="uap">
             
             <Properties>
               <DisplayName>Mini GTA Xbox</DisplayName>
@@ -45,9 +46,7 @@ jobs:
             </Resources>
             <Applications>
               <Application Id="App" StartPage="$url">
-                <uap:VisualElements DisplayName="Mini GTA Xbox" Description="Jogo 3D Xbox"
-                                    BackgroundColor="#000000" Square150x150Logo="Assets\Logo150.png" Square44x44Logo="Assets\Logo44.png">
-                </uap:VisualElements>
+                <uap:VisualElements DisplayName="Mini GTA Xbox" Description="Jogo 3D Xbox" BackgroundColor="#000000" Square150x150Logo="Assets\Logo150.png" Square44x44Logo="Assets\Logo44.png" />
                 <uap:ApplicationContentUriRules>
                   <uap:Rule Type="include" Match="$url/" />
                   <uap:Rule Type="include" Match="https://cloudflare.com" />
@@ -59,7 +58,7 @@ jobs:
             </Capabilities>
           </Package>
           "@
-          Set-Content -Path "pkg\AppxManifest.xml" -Value $manifest -Encoding UTF8
+          [System.IO.File]::WriteAllText("$PWD\pkg\AppxManifest.xml", $manifest.Trim(), [System.Text.UTF8Encoding]::new($false))
 
           # Empacota e Assina
           $sdk = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\makeappx.exe" | Select-Object -Last 1).DirectoryName
