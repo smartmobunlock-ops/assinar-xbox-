@@ -1,0 +1,24 @@
+name: Assinar MSIX para Xbox
+on: [workflow_dispatch]
+
+jobs:
+  sign:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Criar Certificado e Assinar
+        shell: powershell
+        run: |
+          $cert = New-SelfSignedCertificate -Type Custom -Subject "CN=Dev" -KeyUsage DigitalSignature -FriendlyName "XboxDevCert" -CertStoreLocation "Cert:\CurrentUser\My" -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+          $pwd = ConvertTo-SecureString -String "1234" -Force -AsPlainText
+          Export-PfxCertificate -Cert $cert -FilePath "cert.pfx" -Password $pwd
+          Export-Certificate -Cert $cert -FilePath "cert.cer"
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1
+          $msix = Get-ChildItem "*.msix*" | Select-Object -First 1
+          & $signtool.FullName sign /fd SHA256 /a /f "cert.pfx" /p "1234" $msix.FullName
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pacote-Assinado-Xbox
+          path: |
+            *.msix*
+            cert.cer
