@@ -1,49 +1,77 @@
-name: Assinar MSIX para Xbox
+name: Gerar MSIX Direto para Xbox
 on: [workflow_dispatch]
 
 jobs:
-  sign:
+  build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Converter para Xbox e Assinar
+      - name: Criar Pacote UWP Xbox
         shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
-          $sdk = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\makeappx.exe" | Select-Object -Last 1).DirectoryName
-          $makeappx = "$sdk\makeappx.exe"
-          $signtool = "$sdk\signtool.exe"
+          
+          # COLOQUE O LINK DO SEU JOGO NO NETLIFY AQUI EMBAIXO:
+          $url = "https://gta5xbox.netlify.app"
 
-          # Localiza o arquivo .msixbundle ou .msix no repositório
-          $pkg = Get-ChildItem "*.msix*" | Select-Object -First 1
-          if (-not $pkg) { throw "Nenhum arquivo .msix ou .msixbundle encontrado!" }
+          New-Item -ItemType Directory -Path "pkg\Assets" -Force | Out-Null
 
-          if ($pkg.Extension -eq ".msixbundle") {
-            & $makeappx unbundle /p $pkg.FullName /d "unbundled" /o
-            $innerMsix = Get-ChildItem "unbundled\*.msix" | Select-Object -First 1
-            & $makeappx unpack /p $innerMsix.FullName /d "unpacked" /o
-          } else {
-            & $makeappx unpack /p $pkg.FullName /d "unpacked" /o
+          # Gera um ícone PNG 150x150 válido automaticamente
+          Add-Type -AssemblyName System.Drawing
+          foreach ($size in @(44, 50, 150)) {
+            $bmp = New-Object System.Drawing.Bitmap($size, $size)
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.Clear([System.Drawing.Color]::DarkRed)
+            $bmp.Save("pkg\Assets\Logo$size.png", [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
           }
 
-          # Libera o manifesto para rodar no Xbox (Windows.Universal)
-          $manifestPath = "unpacked\AppxManifest.xml"
-          $xml = Get-Content $manifestPath -Raw
-          $xml = $xml -replace 'Name="Windows\.Desktop"', 'Name="Windows.Universal"'
-          $xml = $xml -replace 'Name="Windows\.Holographic"', 'Name="Windows.Xbox"'
-          Set-Content -Path $manifestPath -Value $xml -Encoding UTF8
+          # Cria o AppxManifest.xml 100% compatível com Xbox Series S
+          $manifest = @"
+          <?xml version="1.0" encoding="utf-8"?>
+          <Package xmlns="http://microsoft.com"
+                   xmlns:uap="http://microsoft.com"
+                   IgnorableNamespaces="uap">
+            
+            <Properties>
+              <DisplayName>Mini GTA Xbox</DisplayName>
+              <PublisherDisplayName>Dev</PublisherDisplayName>
+              <Logo>Assets\Logo50.png</Logo>
+            </Properties>
+            <Dependencies>
+              <TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+            </Dependencies>
+            <Resources>
+              <Resource Language="pt-br" />
+            </Resources>
+            <Applications>
+              <Application Id="App" StartPage="$url">
+                <uap:VisualElements DisplayName="Mini GTA Xbox" Description="Jogo 3D Xbox"
+                                    BackgroundColor="#000000" Square150x150Logo="Assets\Logo150.png" Square44x44Logo="Assets\Logo44.png">
+                  <uap:DefaultTile Wide310x150Logo="Assets\Logo150.png" />
+                </uap:VisualElements>
+                <uap:ApplicationContentUriRules>
+                  <uap:Rule Type="include" Match="$url*" />
+                  <uap:Rule Type="include" Match="https://cloudflare.com*" />
+                </uap:ApplicationContentUriRules>
+              </Application>
+            </Applications>
+            <Capabilities>
+              <Capability Name="internetClient" />
+            </Capabilities>
+          </Package>
+          "@
+          Set-Content -Path "pkg\AppxManifest.xml" -Value $manifest -Encoding UTF8
 
-          # Reempacota o MSIX pronto para Xbox
-          & $makeappx pack /d "unpacked" /p "MiniGTAXbox_Final.msix" /nv /o
+          # Empacota e Assina
+          $sdk = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\makeappx.exe" | Select-Object -Last 1).DirectoryName
+          & "$sdk\makeappx.exe" pack /d "pkg" /p "MiniGTAXbox_Universal.msix" /nv /o
 
-          # Cria certificado e assina
           $cert = New-SelfSignedCertificate -Type Custom -Subject "CN=Dev" -KeyUsage DigitalSignature -FriendlyName "XboxDevCert" -CertStoreLocation "Cert:\CurrentUser\My" -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
           $pwd = ConvertTo-SecureString -String "1234" -Force -AsPlainText
           Export-PfxCertificate -Cert $cert -FilePath "cert.pfx" -Password $pwd
-          & $signtool sign /fd SHA256 /a /f "cert.pfx" /p "1234" "MiniGTAXbox_Final.msix"
+          & "$sdk\signtool.exe" sign /fd SHA256 /a /f "cert.pfx" /p "1234" "MiniGTAXbox_Universal.msix"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Jogo-Pronto-Xbox
-          path: MiniGTAXbox_Final.msix
-
+          name: Jogo-Xbox-Universal
+          path: MiniGTAXbox_Universal.msix
