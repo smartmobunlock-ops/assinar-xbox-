@@ -9,8 +9,6 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
-          
-          # COLOQUE O LINK DO SEU JOGO NO NETLIFY AQUI EMBAIXO (sem barra no final):
           $url = "https://gta5xbox.netlify.app"
 
           New-Item -ItemType Directory -Path "pkg\Assets" -Force | Out-Null
@@ -25,40 +23,83 @@ jobs:
             $g.Dispose(); $bmp.Dispose()
           }
 
-          # Monta o AppxManifest.xml com namespaces oficiais e tag Identity
-          $ns1 = "http://microsoft.com"
-          $ns2 = "http://microsoft.com"
+          # Monta o AppxManifest.xml via XMLWriter oficial (sem erro de sintaxe)
+          $nsFoundation = "http://microsoft.com"
+          $nsUap = "http://microsoft.com"
 
-          $manifest = @"
-          <?xml version="1.0" encoding="utf-8"?>
-          <Package xmlns="$ns1" xmlns:uap="$ns2" IgnorableNamespaces="uap">
-            
-            <Properties>
-              <DisplayName>Mini GTA Xbox</DisplayName>
-              <PublisherDisplayName>Dev</PublisherDisplayName>
-              <Logo>Assets\Logo50.png</Logo>
-            </Properties>
-            <Dependencies>
-              <TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
-            </Dependencies>
-            <Resources>
-              <Resource Language="pt-br" />
-            </Resources>
-            <Applications>
-              <Application Id="App" StartPage="$url">
-                <uap:VisualElements DisplayName="Mini GTA Xbox" Description="Jogo 3D Xbox" BackgroundColor="#000000" Square150x150Logo="Assets\Logo150.png" Square44x44Logo="Assets\Logo44.png" />
-                <uap:ApplicationContentUriRules>
-                  <uap:Rule Type="include" Match="$url/" />
-                  <uap:Rule Type="include" Match="https://cloudflare.com" />
-                </uap:ApplicationContentUriRules>
-              </Application>
-            </Applications>
-            <Capabilities>
-              <Capability Name="internetClient" />
-            </Capabilities>
-          </Package>
-          "@
-          [System.IO.File]::WriteAllText("$PWD\pkg\AppxManifest.xml", $manifest.Trim(), [System.Text.UTF8Encoding]::new($false))
+          $settings = New-Object System.Xml.XmlWriterSettings
+          $settings.Indent = $true
+          $settings.Encoding = New-Object System.Text.UTF8Encoding($false)
+          $writer = [System.Xml.XmlWriter]::Create("$PWD\pkg\AppxManifest.xml", $settings)
+
+          $writer.WriteStartDocument()
+          $writer.WriteStartElement("Package", $nsFoundation)
+          $writer.WriteAttributeString("xmlns", "uap", $null, $nsUap)
+          $writer.WriteAttributeString("IgnorableNamespaces", "uap")
+
+          $writer.WriteStartElement("Identity", $nsFoundation)
+          $writer.WriteAttributeString("Name", "Dev.MiniGTAXbox")
+          $writer.WriteAttributeString("Publisher", "CN=Dev")
+          $writer.WriteAttributeString("Version", "1.0.0.0")
+          $writer.WriteAttributeString("ProcessorArchitecture", "neutral")
+          $writer.WriteEndElement()
+
+          $writer.WriteStartElement("Properties", $nsFoundation)
+          $writer.WriteElementString("DisplayName", $nsFoundation, "Mini GTA Xbox")
+          $writer.WriteElementString("PublisherDisplayName", $nsFoundation, "Dev")
+          $writer.WriteElementString("Logo", $nsFoundation, "Assets\Logo50.png")
+          $writer.WriteEndElement()
+
+          $writer.WriteStartElement("Dependencies", $nsFoundation)
+          $writer.WriteStartElement("TargetDeviceFamily", $nsFoundation)
+          $writer.WriteAttributeString("Name", "Windows.Universal")
+          $writer.WriteAttributeString("MinVersion", "10.0.17763.0")
+          $writer.WriteAttributeString("MaxVersionTested", "10.0.26100.0")
+          $writer.WriteEndElement()
+          $writer.WriteEndElement()
+
+          $writer.WriteStartElement("Resources", $nsFoundation)
+          $writer.WriteStartElement("Resource", $nsFoundation)
+          $writer.WriteAttributeString("Language", "pt-br")
+          $writer.WriteEndElement()
+          $writer.WriteEndElement()
+
+          $writer.WriteStartElement("Applications", $nsFoundation)
+          $writer.WriteStartElement("Application", $nsFoundation)
+          $writer.WriteAttributeString("Id", "App")
+          $writer.WriteAttributeString("StartPage", $url)
+
+          $writer.WriteStartElement("VisualElements", $nsUap)
+          $writer.WriteAttributeString("DisplayName", "Mini GTA Xbox")
+          $writer.WriteAttributeString("Description", "Jogo 3D Xbox")
+          $writer.WriteAttributeString("BackgroundColor", "#000000")
+          $writer.WriteAttributeString("Square150x150Logo", "Assets\Logo150.png")
+          $writer.WriteAttributeString("Square44x44Logo", "Assets\Logo44.png")
+          $writer.WriteEndElement()
+
+          $writer.WriteStartElement("ApplicationContentUriRules", $nsUap)
+          $writer.WriteStartElement("Rule", $nsUap)
+          $writer.WriteAttributeString("Type", "include")
+          $writer.WriteAttributeString("Match", "$url/*")
+          $writer.WriteEndElement()
+          $writer.WriteStartElement("Rule", $nsUap)
+          $writer.WriteAttributeString("Type", "include")
+          $writer.WriteAttributeString("Match", "https://cloudflare.com*")
+          $writer.WriteEndElement()
+          $writer.WriteEndElement()
+
+          $writer.WriteEndElement()
+          $writer.WriteEndElement()
+
+          $writer.WriteStartElement("Capabilities", $nsFoundation)
+          $writer.WriteStartElement("Capability", $nsFoundation)
+          $writer.WriteAttributeString("Name", "internetClient")
+          $writer.WriteEndElement()
+          $writer.WriteEndElement()
+
+          $writer.WriteEndElement()
+          $writer.WriteEndDocument()
+          $writer.Close()
 
           # Empacota e Assina
           $sdk = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\makeappx.exe" | Select-Object -Last 1).DirectoryName
