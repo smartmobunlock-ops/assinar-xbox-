@@ -15,7 +15,7 @@ jobs:
 
           New-Item -ItemType Directory -Path "pkg\Assets" -Force | Out-Null
 
-          # Gera um ícone PNG 150x150 válido automaticamente
+          # Gera os ícones PNG válidos automaticamente
           Add-Type -AssemblyName System.Drawing
           foreach ($size in @(44, 50, 150)) {
             $bmp = New-Object System.Drawing.Bitmap($size, $size)
@@ -25,7 +25,7 @@ jobs:
             $g.Dispose(); $bmp.Dispose()
           }
 
-          # Cria o AppxManifest.xml 100% compatível com Xbox Series S
+          # Cria o AppxManifest.xml com o schema oficial completo e tag Identity
           $manifest = @"
           <?xml version="1.0" encoding="utf-8"?>
           <Package xmlns="http://microsoft.com"
@@ -47,11 +47,10 @@ jobs:
               <Application Id="App" StartPage="$url">
                 <uap:VisualElements DisplayName="Mini GTA Xbox" Description="Jogo 3D Xbox"
                                     BackgroundColor="#000000" Square150x150Logo="Assets\Logo150.png" Square44x44Logo="Assets\Logo44.png">
-                  <uap:DefaultTile Wide310x150Logo="Assets\Logo150.png" />
                 </uap:VisualElements>
                 <uap:ApplicationContentUriRules>
-                  <uap:Rule Type="include" Match="$url*" />
-                  <uap:Rule Type="include" Match="https://cloudflare.com*" />
+                  <uap:Rule Type="include" Match="$url/" />
+                  <uap:Rule Type="include" Match="https://cloudflare.com" />
                 </uap:ApplicationContentUriRules>
               </Application>
             </Applications>
