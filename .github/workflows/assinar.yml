@@ -6,19 +6,36 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Criar Certificado e Assinar
+      - name: Converter para Xbox e Assinar
         shell: powershell
         run: |
+          $sdk = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\makeappx.exe" | Select-Object -Last 1).DirectoryName
+          $makeappx = "$sdk\makeappx.exe"
+          $signtool = "$sdk\signtool.exe"
+          $bundle = Get-ChildItem "*.msixbundle" | Select-Object -First 1
+
+          # Descompacta o bundle e o msix interno
+          & $makeappx unbundle /p $bundle.FullName /d "unbundled"
+          $innerMsix = Get-ChildItem "unbundled\*.msix" | Select-Object -First 1
+          & $makeappx unpack /p $innerMsix.FullName /d "unpacked"
+
+          # Libera o manifesto para rodar no Xbox (Windows.Universal)
+          $manifestPath = "unpacked\AppxManifest.xml"
+          $xml = Get-Content $manifestPath -Raw
+          $xml = $xml -replace 'Name="Windows\.Desktop"', 'Name="Windows.Universal"'
+          $xml = $xml -replace 'Name="Windows\.Holographic"', 'Name="Windows.Xbox"'
+          Set-Content -Path $manifestPath -Value $xml -Encoding UTF8
+
+          # Reempacota o MSIX pronto para Xbox
+          & $makeappx pack /d "unpacked" /p "MiniGTAXbox_Final.msix" /nv
+
+          # Cria certificado e assina
           $cert = New-SelfSignedCertificate -Type Custom -Subject "CN=Dev" -KeyUsage DigitalSignature -FriendlyName "XboxDevCert" -CertStoreLocation "Cert:\CurrentUser\My" -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
           $pwd = ConvertTo-SecureString -String "1234" -Force -AsPlainText
           Export-PfxCertificate -Cert $cert -FilePath "cert.pfx" -Password $pwd
-          Export-Certificate -Cert $cert -FilePath "cert.cer"
-          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1
-          $msix = Get-ChildItem "*.msix*" | Select-Object -First 1
-          & $signtool.FullName sign /fd SHA256 /a /f "cert.pfx" /p "1234" $msix.FullName
+          & $signtool sign /fd SHA256 /a /f "cert.pfx" /p "1234" "MiniGTAXbox_Final.msix"
+
       - uses: actions/upload-artifact@v4
         with:
-          name: Pacote-Assinado-Xbox
-          path: |
-            *.msix*
-            cert.cer
+          name: Jogo-Pronto-Xbox
+          path: MiniGTAXbox_Final.msix
